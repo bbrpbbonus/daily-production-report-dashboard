@@ -824,7 +824,7 @@
         </div>
         <div class="control-group">
           <label for="inpLineSecret">รหัสลับเชื่อมต่อ (Shared Secret — ต้องตรงกับใน Apps Script)</label>
-          <input id="inpLineSecret" type="text" placeholder="เช่น change-this-secret" />
+          <input id="inpLineSecret" type="text" placeholder="เช่น cpf-report-2026" />
         </div>
         <div class="control-group">
           <label for="inpLineTargetId">LINE Group ID หรือ User ID ปลายทาง (เว้นว่างได้ถ้าตั้งไว้ใน Apps Script แล้ว)(!groupid)</label>
@@ -6197,7 +6197,7 @@
       drawGroupedXAxis(ctx, data, barAreaX, barAreaW, baseY);
 
       v4DrawLegend(ctx, W, H - 36, [
-        { type: "box", color: "#63736C", label: "แม่พันธุ์" },
+        { type: "box", color: "#9B8FAD", label: "แม่พันธุ์" }, //"#9B8FAD" //"#5B4B6E"
         { type: "box", color: "#0E6B47", label: "หมูขาว" },
         { type: "box", color: "#C5A059", label: "หมูชีวา" },
         { type: "dash", color: V5_THEME.avgLine, label: `เฉลี่ย ${data.length} วัน (${avgTot.toFixed(1)} ตัน)` },
