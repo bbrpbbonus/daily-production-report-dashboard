@@ -1,6 +1,6 @@
 <div align="center">
 
-# 📊 Daily Production Report Dashboard & Automation (v8)
+# 📊 Daily Production Report Dashboard & Automation (v9)
 
 **Zero-Dependency Offline HTML Dashboard สำหรับสรุปข้อมูลการผลิตประจำวัน, สร้างไฟล์ Excel PivotTable 7 ชีตแท้, บันทึกลง OneDrive อัตโนมัติ และส่งรายงาน 6 รูปเข้า LINE Group ในคลิกเดียว**
 
@@ -25,6 +25,7 @@
 - **☁️ Direct OneDrive Auto-Save** — เชื่อมต่อโฟลเดอร์ OneDrive ในเครื่องผ่าน **File System Access API** บันทึกไฟล์ `.xlsx` ไม่จำกัดขนาดลงโฟลเดอร์และซิงก์ขึ้นคลาวด์อัตโนมัติ
 - **💬 One-Click LINE Auto-Send + LIFF Flex Share** — อัปโหลดและส่งรูปทั้ง 6 รูปเรียงลำดับ + การ์ด OneDrive เข้ากลุ่ม LINE พร้อมปุ่ม **แชร์การ์ด Flex ทั้งใบให้แชทอื่น** ผ่าน **LINE LIFF (`shareTargetPicker`)**
 - **🐷 Interactive UX & Safety** — มี Pop-up น้องหมูวิ่งระหว่างประมวลผล + Floating Toast แจ้งเตือน + กด **`ESC` ยกเลิกกลางคันได้ทันที** (`AbortController`) ก่อนส่งเข้ากลุ่ม LINE
+- **📅 Backfill / Cutoff Date (`ตัดยอด ณ วันที่`)** — เลือกย้อนหลังวันใดก็ได้จากไฟล์รวม (`dataAlldoc`) เพื่อออกรายงานครบ 6 รูป และสร้างไฟล์ Excel 7 ชีต `.xlsx` เฉพาะข้อมูลถึงวันนั้นได้ทันที
 
 ---
 
@@ -32,7 +33,7 @@
 
 ```mermaid
 flowchart LR
-    A["Raw Excel (.xlsx)"] -->|"Drag & Drop (Offline)"| B["CPF_Report_Dashboard_v8.html"]
+    A["Raw Excel (.xlsx)"] -->|"Drag & Drop (Offline)"| B["CPF_Report_Dashboard_v9.html"]
     B -->|"1. Save 7-Sheet Pivot .xlsx"| C["Local OneDrive Folder (Auto-Sync)"]
     B -->|"2. Render 6 Retina PNG/JPG"| D["Google Apps Script Relay"]
     D -->|"3. Push 6 Images + Flex Card"| E["LINE Group"]
@@ -46,7 +47,8 @@ flowchart LR
 
 ```text
 .
-├── CPF_Report_Dashboard_v8.html   # ตัวโปรแกรม Dashboard หลัก (เปิดใน Chrome / Edge)
+├── CPF_Report_Dashboard_v9.html   # เวอร์ชันล่าสุด (เพิ่มตัวเลือก ตัดยอด ณ วันที่ ย้อนหลังได้)
+├── CPF_Report_Dashboard_v8.html   # เวอร์ชันเสถียรสำรอง (Stable Backup)
 ├── LINE_Relay_AppsScript.gs       # สคริปต์กลางสำหรับ Google Apps Script (LINE Relay)
 ├── liff_share/
 │   └── index.html                 # หน้าเว็บ LINE LIFF สำหรับแชร์การ์ด Flex ไปแชทอื่น
@@ -87,7 +89,7 @@ flowchart LR
 4. ในแท็บ **LIFF** กด **Add** → ใส่ **Endpoint URL** เป็นลิงก์ GitHub Pages ของคุณ → นำ **`LIFF ID`** ไปใส่ใน Apps Script แล้ว Deploy เวอร์ชันใหม่
 
 ### 3. ตั้งค่าบนหน้า Dashboard (macOS / Windows)
-1. ดับเบิลคลิกเปิด `CPF_Report_Dashboard_v8.html` ด้วย **Chrome** หรือ **Microsoft Edge**
+1. ดับเบิลคลิกเปิด `CPF_Report_Dashboard_v9.html` ด้วย **Chrome** หรือ **Microsoft Edge**
 2. กด **`⚙️ จัดการระบบ ▾`**:
    - **ฐานประวัติ (History):** อัปโหลดไฟล์ Master แล้วกด `บันทึกเป็นฐานประวัติ` (หรือ `Import .json` จากเพื่อนร่วมทีม)
    - **Template 7 ชีต:** กด `เลือกไฟล์ Template .xlsx` ต้นแบบ 1 ครั้ง เพื่อเปิดโหมด Export PivotTable แท้
