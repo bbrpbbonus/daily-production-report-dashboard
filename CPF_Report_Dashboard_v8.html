@@ -824,7 +824,7 @@
         </div>
         <div class="control-group">
           <label for="inpLineSecret">รหัสลับเชื่อมต่อ (Shared Secret — ต้องตรงกับใน Apps Script)</label>
-          <input id="inpLineSecret" type="text" placeholder="เช่น cpf-report-2026" />
+          <input id="inpLineSecret" type="text" placeholder="เช่น change-this-secret" />
         </div>
         <div class="control-group">
           <label for="inpLineTargetId">LINE Group ID หรือ User ID ปลายทาง (เว้นว่างได้ถ้าตั้งไว้ใน Apps Script แล้ว)(!groupid)</label>
@@ -5893,7 +5893,7 @@
           isLast,
           trackMaxVal: Math.max(capVal, d.total),
           labelFormatter: (v) => v.toLocaleString("en-US"),
-          labelMinH: 20,
+          labelMinH: 5,
           fontSize: 12.5,
           smallFontSize: 11,
         });
@@ -6044,7 +6044,7 @@
           isLast,
           trackMaxVal: maxTons,
           labelFormatter: (v) => String(Math.round(v)),
-          labelMinH: 20,
+          labelMinH: 5,
           fontSize: 13,
           smallFontSize: 11.5,
         });
@@ -6167,7 +6167,7 @@
           isLast,
           trackMaxVal: maxTons,
           labelFormatter: (v) => (Math.round(v) > 0 ? String(Math.round(v)) : ""),
-          labelMinH: 16,
+          labelMinH: 5,
           fontSize: 13,
           smallFontSize: 11.5,
           minSegPx: 2,
@@ -6300,7 +6300,7 @@
           isLast,
           trackMaxVal: maxTons,
           labelFormatter: (v) => (Math.round(v) > 0 ? String(Math.round(v)) : ""),
-          labelMinH: 16,
+          labelMinH: 5,
           fontSize: 12.5,
           smallFontSize: 11,
         });
