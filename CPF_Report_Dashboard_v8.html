@@ -5182,25 +5182,28 @@
       const latestDayDate = dayCols.length ? dayCols[dayCols.length - 1].date : null;
       const latestDayNum = dayCols.length ? dayCols[dayCols.length - 1].day : null;
 
-      // A + B Re-Model: Split-Zone Columns (Left = Overview/History, Right = Daily Focus)
-        const leftCols = [
-      { id: "seq", w: 34, align: "center" },    // เดิม 38 (คอลัมน์ลำดับ #)
-      { id: "label", w: 170, align: "left" },   // เดิม 206 (คอลัมน์กลุ่มสินค้า — ลดตรงนี้จะชิด "หน่วย" ขึ้น)
-      { id: "unit", w: 42, align: "center" },   // เดิม 46 (คอลัมน์หน่วย)
-      { id: "prev", w: 74, align: "center" },
-      { id: "cur", w: 76, align: "center" },
-      { id: "twk", w: 66, align: "center" },
-      ...wkCols.map((wk) => ({ id: `wk:${wk}`, label: wk, w: 66, align: "center" })),
-    ];
+      // 3-Zone Re-Model: Zone 1 (Left: Items & Monthly Accum) | Zone 2 (Middle: Weekly vs Target Week) | Zone 3 (Right: Daily Focus vs Target Day)
+      const leftCols = [
+        { id: "seq", w: 38, align: "center" },
+        { id: "label", w: 206, align: "left" },
+        { id: "unit", w: 46, align: "center" },
+        { id: "prev", w: 74, align: "center" },
+        { id: "cur", w: 76, align: "center" },
+      ];
+      const midCols = [
+        { id: "twk", w: 68, align: "center" },
+        ...wkCols.map((wk) => ({ id: `wk:${wk}`, label: wk, w: 66, align: "center" })),
+      ];
       const rightCols = [
         { id: "tday", w: 68, align: "center" },
         ...dayCols.map((d) => ({ id: `day:${d.date}`, label: String(d.day), w: 64, align: "center", isLatest: d.date === latestDayDate })),
       ];
 
-      const splitGap = 12;
+      const splitGap = 10;
       const leftW = leftCols.reduce((s, c) => s + c.w, 0);
+      const midW = midCols.reduce((s, c) => s + c.w, 0);
       const rightW = rightCols.reduce((s, c) => s + c.w, 0);
-      const tableW = leftW + splitGap + rightW;
+      const tableW = leftW + splitGap + midW + splitGap + rightW;
 
       // Group rows into Segmented Floating Cards (keeping 100% of rows & data)
       const normGroup = (r) => {
@@ -5240,10 +5243,11 @@
 
       const contentX = outerPad + innerPad;
       const contentY = outerPad + innerPad;
-      const rightStartX = contentX + leftW + splitGap;
+      const midStartX = contentX + leftW + splitGap;
+      const rightStartX = midStartX + midW + splitGap;
 
       const badgeTxt = latestDayNum ? `ข้อมูลล่าสุด: วันที่ ${latestDayNum} ${meta.month_short} ${meta.year_be} (${meta.active_wk || ""})` : `${meta.month_full} ${meta.year_be}`;
-      v4DrawHeader(ctx, contentX, contentY, tableW, report.table1.title, "สรุปปริมาณชำแหละ · รับโอน · ผลิตทุกกลุ่มสินค้า แยกโซนภาพรวมสะสม (ซ้าย) และโฟกัสรายวัน (ขวา)", badgeTxt, V5_THEME.primary);
+      v4DrawHeader(ctx, contentX, contentY, tableW, report.table1.title, "สรุปปริมาณชำแหละ · รับโอน · ผลิตทุกกลุ่มสินค้า แยก 3 โซน: สะสมรายเดือน (ซ้าย) · รายสัปดาห์ (กลาง) · โฟกัสรายวัน (ขวา)", badgeTxt, V5_THEME.primary);
 
       const findRow = (k) => rows.find((r) => r.key === k);
       const rSl = findRow("slaughter_total");
@@ -5289,6 +5293,8 @@
 
       const leftX = [contentX];
       for (const c of leftCols) leftX.push(leftX[leftX.length - 1] + c.w);
+      const midX = [midStartX];
+      for (const c of midCols) midX.push(midX[midX.length - 1] + c.w);
       const rightX = [rightStartX];
       for (const c of rightCols) rightX.push(rightX[rightX.length - 1] + c.w);
 
@@ -5303,13 +5309,14 @@
         else { ctx.textAlign = "left"; ctx.fillText(text, x + 8, cy); }
       };
 
-      // ---- SPLIT-ZONE AIRY HEADER ----
+      // ---- 3-ZONE AIRY HEADER ----
       const hy = tableTop;
-      // Left Header Card (soft neutral-mint)
+
+      // Zone 1 Header (Left: Items & Monthly Accum)
       v4RoundRectPath(ctx, contentX, hy, leftW, hdrH, 10);
-      ctx.fillStyle = "#F1F6F3";
+      ctx.fillStyle = "#F4F7F5";
       ctx.fill();
-      ctx.strokeStyle = "#D4E1DA";
+      ctx.strokeStyle = "#DCE5E1";
       ctx.lineWidth = 1;
       ctx.stroke();
 
@@ -5319,7 +5326,6 @@
         { idx: 2, text: "หน่วย" },
         { idx: 3, text: `สะสม\n${meta.prev_month_short}` },
         { idx: 4, text: `สะสม\n${meta.month_short}` },
-        { idx: 5, text: "Target\nWeek" },
       ];
       for (const mc of leftHdrLabels) {
         const lines = mc.text.split("\n");
@@ -5330,12 +5336,35 @@
           drawText(lines[1], leftX[mc.idx], hy + 24, leftCols[mc.idx].w, 22, "center", true, 12, V5_THEME.primaryDark);
         }
       }
-      wkCols.forEach((wk, i) => {
-        const ci = 6 + i;
-        drawText(wk, leftX[ci], hy, leftCols[ci].w, hdrH, "center", true, 12, V5_THEME.inkSub);
-      });
 
-      // Right Focus Header Card (mint green highlight)
+      // Zone 2 Header (Middle: Weekly Overview vs Target Week)
+      v4RoundRectPath(ctx, midStartX, hy, midW, hdrH, 10);
+      ctx.fillStyle = "#F3F6F4";
+      ctx.fill();
+      ctx.strokeStyle = "#C9D8D1";
+      ctx.lineWidth = 1.1;
+      ctx.stroke();
+
+      drawText("Target", midX[0], hy + 6, midCols[0].w, 20, "center", true, 11, V5_THEME.inkMuted);
+      drawText("Week", midX[0], hy + 24, midCols[0].w, 22, "center", true, 12, V5_THEME.primaryDark);
+
+      if (wkCols.length > 0) {
+        const wkSpanW = midW - midCols[0].w;
+        ctx.strokeStyle = "#D6E2DC";
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(midX[1], hy + hdrH1);
+        ctx.lineTo(midStartX + midW - 8, hy + hdrH1);
+        ctx.stroke();
+
+        drawText("สรุปรายสัปดาห์ (เทียบ Target Week)", midX[1], hy, wkSpanW, hdrH1, "center", true, 11.5, V5_THEME.inkSub);
+        wkCols.forEach((wk, i) => {
+          const ci = 1 + i;
+          drawText(wk, midX[ci], hy + hdrH1, midCols[ci].w, hdrH2, "center", true, 12, V5_THEME.primaryDark);
+        });
+      }
+
+      // Zone 3 Header (Right: Daily Focus vs Target Day)
       v4RoundRectPath(ctx, rightStartX, hy, rightW, hdrH, 10);
       ctx.fillStyle = "#E4F2EC";
       ctx.fill();
@@ -5348,7 +5377,6 @@
 
       if (dayCols.length > 0) {
         const daySpanW = rightW - rightCols[0].w;
-        // Top WK badge strip inside Right Focus Header
         ctx.strokeStyle = "#C3DFD2";
         ctx.lineWidth = 1;
         ctx.beginPath();
@@ -5375,7 +5403,6 @@
 
       const intTargetKeys = new Set(["slaughter_total", "slaughter_white", "slaughter_black", "slaughter_ufarm", "bulk_total", "special_total", "grand_total", "rf3_kuro_skewer", "rf3_baked_ribs", "rf3_chashu"]);
 
-      // Helper to render one cell value
       const getCellText = (r, c, dec) => {
         if (c.id === "seq") return r.seq || "";
         if (c.id === "label") return r.label;
@@ -5389,14 +5416,14 @@
         return "";
       };
 
-      // ---- SEGMENTED FLOATING GROUP CARDS ----
+      // ---- 3-ZONE SEGMENTED FLOATING GROUP CARDS ----
       let curCardY = hy + hdrH + cardGap;
 
       sections.forEach((sec) => {
         const ch = secHeight(sec);
         const secMaxCur = Math.max(0.01, ...sec.rows.filter((r) => !r.is_subtotal).map((r) => Number(r.cur_month || 0)));
 
-        // Soft drop shadow for Left & Right cards
+        // Soft drop shadow for all 3 zone cards
         ctx.save();
         ctx.shadowColor = "rgba(14, 107, 71, 0.05)";
         ctx.shadowBlur = 10;
@@ -5404,13 +5431,19 @@
         v4RoundRectPath(ctx, contentX, curCardY, leftW, ch, 10);
         ctx.fillStyle = "#FFFFFF";
         ctx.fill();
+        v4RoundRectPath(ctx, midStartX, curCardY, midW, ch, 10);
+        ctx.fillStyle = "#FCFDFC";
+        ctx.fill();
         v4RoundRectPath(ctx, rightStartX, curCardY, rightW, ch, 10);
         ctx.fillStyle = "#F9FCFA";
         ctx.fill();
         ctx.restore();
 
-        // Clip Left Card & Right Card to rounded 10px corners
-        const drawCardRows = (zoneX, zoneW, zoneCols, zoneXPos, isRightZone) => {
+        const drawCardRows = (zoneType, zoneX, zoneW, zoneCols, zoneXPos) => {
+          const isLeft = zoneType === "left";
+          const isMid = zoneType === "mid";
+          const isRight = zoneType === "right";
+
           ctx.save();
           v4RoundRectPath(ctx, zoneX, curCardY, zoneW, ch, 10);
           ctx.clip();
@@ -5421,16 +5454,18 @@
             const isSub = Boolean(r.is_subtotal);
             const isReadyTot = r.key === "ready_total";
             const bg = isReadyTot
-              ? (isRightZone ? "#D9EFE4" : "#E6F3EC")
+              ? (isRight ? "#D9EFE4" : isMid ? "#E3F1EA" : "#E6F3EC")
               : isSub
-                ? (isRightZone ? "#E5F3EC" : "#F2F7F4")
-                : (ri % 2 === 1 ? (isRightZone ? "#F4FAF7" : "#FAFDFB") : (isRightZone ? "#FAFCFB" : "#FFFFFF"));
+                ? (isRight ? "#E5F3EC" : isMid ? "#EFF6F2" : "#F2F7F4")
+                : (ri % 2 === 1
+                  ? (isRight ? "#F4FAF7" : isMid ? "#F8FBF9" : "#FAFDFB")
+                  : (isRight ? "#FAFCFB" : isMid ? "#FCFDFC" : "#FFFFFF"));
 
             ctx.fillStyle = bg;
             ctx.fillRect(zoneX, ry, zoneW, h);
 
-            // 1. Soft Gradient Data Bar behind "สะสมเดือนนี้" (cur, col index 4) in Left Zone
-            if (!isRightZone && !isSub && Number(r.cur_month || 0) > 0 && zoneCols[4]?.id === "cur") {
+            // Zone 1 (Left): Soft Gradient Data Bar behind "สะสมเดือนนี้" (cur, col index 4)
+            if (isLeft && !isSub && Number(r.cur_month || 0) > 0 && zoneCols[4]?.id === "cur") {
               const curX = zoneXPos[4] + 4;
               const curW = zoneCols[4].w - 8;
               const barY = ry + 4;
@@ -5449,9 +5484,9 @@
               ctx.restore();
             }
 
-            // 1B. Soft Weekly Target Progress Fill on WK columns (≥ 90% Target Week = soft green, < 90% = proportional soft red)
+            // Zone 2 (Middle): Soft Weekly Target Progress Fill on WK columns (≥ 90% Target Week)
             const wkStatuses = {};
-            if (!isRightZone && r.target_week !== null && r.target_week > 0) {
+            if (isMid && r.target_week !== null && r.target_week > 0) {
               zoneCols.forEach((c, ci) => {
                 if (!c.id.startsWith("wk:")) return;
                 const wkKey = c.id.slice(3);
@@ -5490,9 +5525,9 @@
               });
             }
 
-            // 2. Proportional Target Progress Fill on latest-day column: green = hit (>=100%), soft red fill = % of Target Day
-            let latestStatus = null; // "hit" | "miss" | null
-            if (isRightZone && dayCols.length > 0 && latestDayDate) {
+            // Zone 3 (Right): Proportional Target Progress Fill on latest-day column (≥ 90% Target Day)
+            let latestStatus = null;
+            if (isRight && dayCols.length > 0 && latestDayDate) {
               const targetVal = (r.key === "slaughter_total")
                 ? Number(meta.cap_daily || 2000)
                 : (r.group === "slaughter" && !isSub ? null : r.target_day);
@@ -5513,7 +5548,6 @@
                 ctx.fillStyle = V5_THEME.primary;
                 ctx.fillRect(cellX, ry + 3, 2.5, h - 6);
               } else if (latestStatus === "miss") {
-                // Soft empty track + proportional soft-red fill showing % achieved vs Target Day
                 ctx.fillStyle = isSub ? "#FBF0F0" : "#FDF7F7";
                 ctx.fillRect(cellX, ry, cellW, h);
                 if (ratio > 0) {
@@ -5532,7 +5566,7 @@
               }
             }
 
-            if (!isRightZone && isSub) {
+            if (isLeft && isSub) {
               v4RoundRectPath(ctx, zoneX + 4, ry + 6, 3.5, h - 12, 2);
               ctx.fillStyle = V5_THEME.primary;
               ctx.fill();
@@ -5549,14 +5583,14 @@
 
             const dec = r.decimals ?? 1;
             zoneCols.forEach((c, ci) => {
-              if (!isRightZone && c.id === "unit" && !isSub) return;
-              if (isRightZone && c.id === "tday" && r.group === "slaughter" && !isSub) return;
+              if (isLeft && c.id === "unit" && !isSub) return;
+              if (isRight && c.id === "tday" && r.group === "slaughter" && !isSub) return;
 
-              if (!isRightZone && ci === 0 && isSub) {
+              if (isLeft && ci === 0 && isSub) {
                 drawText(r.label, zoneXPos[0] + 8, ry, zoneCols[0].w + zoneCols[1].w - 8, h, "left", true, 12, V5_THEME.ink);
                 return;
               }
-              if (!isRightZone && ci === 1 && isSub) return;
+              if (isLeft && ci === 1 && isSub) return;
 
               const txt = getCellText(r, c, dec);
               const isLatestCol = Boolean(c.isLatest);
@@ -5582,8 +5616,8 @@
             ry += h;
           });
 
-          // Merged unit label inside Left Card for non-subtotal items
-          if (!isRightZone) {
+          // Merged unit label inside Left Card
+          if (isLeft) {
             let itemTop = null, itemBot = null, unitTxt = "";
             let uy = curCardY;
             sec.rows.forEach((r) => {
@@ -5603,7 +5637,7 @@
           }
 
           // Merged slaughter Target Day inside Right Card
-          if (isRightZone && sec.group === "slaughter") {
+          if (isRight && sec.group === "slaughter") {
             const nonSubCount = sec.rows.filter((r) => !r.is_subtotal).length;
             const slRef = sec.rows.find((r) => r.key === "slaughter_black");
             if (nonSubCount > 0 && slRef && slRef.target_day) {
@@ -5612,9 +5646,9 @@
           }
 
           // Subtle internal dividers
-          ctx.strokeStyle = isRightZone ? "#D6E7DF" : "#ECF1EE";
+          ctx.strokeStyle = isRight ? "#D6E7DF" : isMid ? "#DFE8E3" : "#ECF1EE";
           ctx.lineWidth = 1;
-          const divs = isRightZone ? [1] : [3, 5];
+          const divs = isLeft ? [3] : [1];
           divs.forEach((ci) => {
             if (ci < zoneXPos.length) {
               ctx.beginPath();
@@ -5628,18 +5662,19 @@
 
           // Card border
           v4RoundRectPath(ctx, zoneX, curCardY, zoneW, ch, 10);
-          ctx.strokeStyle = isRightZone ? "#B8D8C9" : V5_THEME.cardBorder;
-          ctx.lineWidth = isRightZone ? 1.15 : 1;
+          ctx.strokeStyle = isRight ? "#B8D8C9" : isMid ? "#CFDCD6" : V5_THEME.cardBorder;
+          ctx.lineWidth = isRight ? 1.15 : 1;
           ctx.stroke();
         };
 
-        drawCardRows(contentX, leftW, leftCols, leftX, false);
-        drawCardRows(rightStartX, rightW, rightCols, rightX, true);
+        drawCardRows("left", contentX, leftW, leftCols, leftX);
+        drawCardRows("mid", midStartX, midW, midCols, midX);
+        drawCardRows("right", rightStartX, rightW, rightCols, rightX);
 
         curCardY += ch + cardGap;
       });
 
-      // ---- GRAND TOTAL SPLIT CARD ----
+      // ---- 3-ZONE GRAND TOTAL SPLIT CARD ----
       if (grandRow) {
         const dec = grandRow.decimals ?? 0;
         ctx.save();
@@ -5649,12 +5684,15 @@
         v4RoundRectPath(ctx, contentX, curCardY, leftW, grandH, 10);
         ctx.fillStyle = V5_THEME.grandBg;
         ctx.fill();
+        v4RoundRectPath(ctx, midStartX, curCardY, midW, grandH, 10);
+        ctx.fillStyle = "#26332D";
+        ctx.fill();
         v4RoundRectPath(ctx, rightStartX, curCardY, rightW, grandH, 10);
         ctx.fillStyle = V5_THEME.primary;
         ctx.fill();
         ctx.restore();
 
-        // Highlight latest day cell inside Right Grand Card (green = hit, soft red = miss)
+        // Highlight latest day cell inside Right Grand Card (green = ≥ 90%, soft red = < 90%)
         if (dayCols.length > 0) {
           const lastCi = rightCols.length - 1;
           const gVal = latestDayDate ? Number(grandRow.days[latestDayDate] || 0) : 0;
@@ -5676,6 +5714,10 @@
           drawText(getCellText(grandRow, c, dec), leftX[ci], curCardY, c.w, grandH, c.align, true, 13, "#FFFFFF");
         });
 
+        midCols.forEach((c, ci) => {
+          drawText(getCellText(grandRow, c, dec), midX[ci], curCardY, c.w, grandH, c.align, true, 13, ci === 0 ? "#C6DFD4" : "#FFFFFF");
+        });
+
         rightCols.forEach((c, ci) => {
           drawText(getCellText(grandRow, c, dec), rightX[ci], curCardY, c.w, grandH, c.align, true, 13.5, "#FFFFFF");
         });
@@ -5688,12 +5730,12 @@
       ctx.textBaseline = "middle";
       ctx.textAlign = "left";
       ctx.fillStyle = V5_THEME.inkMuted;
-      ctx.fillText("โซนซ้าย: ภาพรวมสะสม & รายสัปดาห์  ·  โซนขวา: โฟกัสรายวันเทียบ Target", contentX + 4, footY);
+      ctx.fillText("โซนซ้าย: สะสมรายเดือน  ·  โซนกลาง: สรุปรายสัปดาห์  ·  โซนขวา: โฟกัสรายวัน", contentX + 4, footY);
 
       ctx.textAlign = "right";
-      const leg2 = "< 90% Target Day";
-      const leg1 = "≥ 90% Target Day";
-      const legTitle = "ไฮไลท์วันล่าสุด:";
+      const leg2 = "< 90% Target";
+      const leg1 = "≥ 90% Target";
+      const legTitle = "ไฮไลท์เทียบเป้า:";
       let rx = contentX + tableW - 4;
       ctx.fillText(leg2, rx, footY);
       rx -= ctx.measureText(leg2).width + 18;
