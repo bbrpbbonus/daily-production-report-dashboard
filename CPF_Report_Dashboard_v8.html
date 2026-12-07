@@ -5010,7 +5010,7 @@
       const bx = cx - barW / 2;
       const trackH = Math.max(24, Math.min(plotH, (trackMaxVal / maxVal) * plotH));
       const trackY = baseY - trackH;
-      const outerR = Math.min(20, barW * 0.42, trackH / 2);
+      const outerR = 0; // เดิม: Math.min(20, barW * 0.42, trackH / 2)
 
       // 1. Recessed Capsule Groove Track (sunk into the card surface with inner shadow + bottom-right rim light)
       ctx.save();
@@ -5059,7 +5059,7 @@
       const heights = rawHeights.map((h) => h * scale);
       const totalH = heights.reduce((a, b) => a + b, 0);
       const topY = innerBaseY - totalH;
-      const innerR = Math.min(17, innerW * 0.38, totalH / 2);
+      const innerR = 0; // เดิม: Math.min(17, innerW * 0.38, totalH / 2)
 
       // Soft drop shadow cast by the raised capsule onto the recessed track
       ctx.save();
@@ -5264,9 +5264,22 @@
         {
           label: `ชำแหละวันล่าสุด (วันที่ ${latestDayNum || "-"})`,
           value: `${fmtNum(slLatest, 0)} ตัว`,
-          sub: `เทียบ CAP ${fmtNum(slCap, 0)} ตัว (${slPct}%)`,
+          sub: `สะสม ${meta.month_short}: ${fmtNum(rSl?.cur_month || 0, 0)} ตัว`,
+          accent: V5_THEME.ink,
+        },
+        {
+          label: `% Utilization เทียบ CAP`,
+          value: `${slPct}%`,
+          sub: slPct >= 90 ? `เทียบ CAP ${fmtNum(slCap, 0)} ตัว (เกณฑ์ดี ≥ 90%)` : `เทียบ CAP ${fmtNum(slCap, 0)} ตัว (ต่ำกว่าเกณฑ์ 90%)`,
           accent: slPct >= 90 ? V5_THEME.primary : V5_THEME.accent,
+          valueColor: slPct >= 90 ? V5_THEME.primary : V5_THEME.accentText,
           subColor: slPct >= 90 ? V5_THEME.primary : V5_THEME.accentText,
+        },
+        {
+          label: `รับโอนชิ้นส่วนวันล่าสุด`,
+          value: `${fmtNum(trLatest, 1)} ตัน`,
+          sub: `สะสม ${meta.month_short}: ${fmtNum(rTr?.cur_month || 0, 1)} ตัน`,
+          accent: V5_THEME.accent,
         },
         {
           label: `รวมผลิตวันล่าสุด (วันที่ ${latestDayNum || "-"})`,
@@ -5276,18 +5289,6 @@
           valueColor: V5_THEME.primary,
           highlightBg: V5_THEME.secondary,
           highlightBorder: V5_THEME.secondaryBorder,
-        },
-        {
-          label: `รับโอนชิ้นส่วนวันล่าสุด`,
-          value: `${fmtNum(trLatest, 1)} ตัน`,
-          sub: `สะสม ${meta.month_short}: ${fmtNum(rTr?.cur_month || 0, 1)} ตัน`,
-          accent: V5_THEME.accent,
-        },
-        {
-          label: `สะสมเดือน ${meta.month_short} ${meta.year_be}`,
-          value: `${fmtNum(rGrand?.cur_month || 0, 0)} ตัน`,
-          sub: `ชำแหละสะสม ${fmtNum(rSl?.cur_month || 0, 0)} ตัว`,
-          accent: V5_THEME.ink,
         },
       ]);
 
@@ -5360,7 +5361,17 @@
         drawText("สรุปรายสัปดาห์ (เทียบ Target Week)", midX[1], hy, wkSpanW, hdrH1, "center", true, 11.5, V5_THEME.inkSub);
         wkCols.forEach((wk, i) => {
           const ci = 1 + i;
-          drawText(wk, midX[ci], hy + hdrH1, midCols[ci].w, hdrH2, "center", true, 12, V5_THEME.primaryDark);
+          const isLatestWk = i === wkCols.length - 1;
+          if (isLatestWk) {
+            const cx = midX[ci] + midCols[ci].w / 2;
+            const cyWk = hy + hdrH1 + hdrH2 / 2;
+            v4RoundRectPath(ctx, cx - 25, cyWk - 11, 50, 22, 11);
+            ctx.fillStyle = V5_THEME.inkSub;
+            ctx.fill();
+            drawText(wk, midX[ci], hy + hdrH1, midCols[ci].w, hdrH2, "center", true, 12, "#FFFFFF");
+          } else {
+            drawText(wk, midX[ci], hy + hdrH1, midCols[ci].w, hdrH2, "center", true, 12, V5_THEME.primaryDark);
+          }
         });
       }
 
@@ -5484,82 +5495,81 @@
               ctx.restore();
             }
 
-            // Zone 2 (Middle): Soft Weekly Target Progress Fill on WK columns (≥ 90% Target Week)
-            const wkStatuses = {};
-            if (isMid && r.target_week !== null && r.target_week > 0) {
-              zoneCols.forEach((c, ci) => {
-                if (!c.id.startsWith("wk:")) return;
-                const wkKey = c.id.slice(3);
-                const rawWk = r.weeks?.[wkKey];
-                if (rawWk === null || rawWk === undefined) return;
+            // Zone 2 (Middle): Progress bar ONLY on latest WK column; gray bar for normal rows, green only on Subtotal ≥ 90% Target Week
+            let latestWkGreen = false;
+            const latestWkId = wkCols.length ? `wk:${wkCols[wkCols.length - 1]}` : null;
+            if (isMid && wkCols.length > 0) {
+              const lastMidCi = zoneCols.length - 1;
+              const cellX = zoneXPos[lastMidCi];
+              const cellW = zoneCols[lastMidCi].w;
+              const wkKey = wkCols[wkCols.length - 1];
+              const rawWk = r.weeks?.[wkKey];
+              const hasTarget = r.target_week !== null && r.target_week > 0 && rawWk !== null && rawWk !== undefined;
+
+              if (hasTarget) {
                 const val = Number(rawWk || 0);
                 const hit = val >= r.target_week * 0.9;
                 const ratio = Math.max(0, Math.min(1, val / r.target_week));
-                wkStatuses[c.id] = hit ? "hit" : "miss";
-
-                const cellX = zoneXPos[ci] + 2;
-                const cellW = c.w - 4;
-                const barY = ry + 3;
-                const barH = h - 6;
-
-                ctx.save();
-                if (hit) {
-                  v4RoundRectPath(ctx, cellX, barY, cellW, barH, 4);
-                  ctx.fillStyle = isSub ? "rgba(14, 107, 71, 0.14)" : "rgba(14, 107, 71, 0.09)";
-                  ctx.fill();
+                if (isSub && hit) {
+                  latestWkGreen = true;
+                  ctx.fillStyle = isReadyTot ? "#C7E6D7" : "#CFEADA";
+                  ctx.fillRect(cellX, ry, cellW, h);
+                  ctx.fillStyle = V5_THEME.primary;
+                  ctx.fillRect(cellX, ry + 3, 2.5, h - 6);
                 } else {
-                  v4RoundRectPath(ctx, cellX, barY, cellW, barH, 4);
-                  ctx.fillStyle = isSub ? "rgba(220, 80, 80, 0.06)" : "rgba(220, 80, 80, 0.04)";
-                  ctx.fill();
+                  ctx.fillStyle = isSub ? "#EDF2F0" : "#F5F8F7";
+                  ctx.fillRect(cellX, ry, cellW, h);
                   if (ratio > 0) {
                     const fillW = Math.max(4, Math.min(cellW, ratio * cellW));
-                    v4RoundRectPath(ctx, cellX, barY, fillW, barH, 4);
-                    const wGrad = ctx.createLinearGradient(cellX, barY, cellX + fillW, barY);
-                    wGrad.addColorStop(0, isSub ? "rgba(217, 83, 83, 0.22)" : "rgba(217, 83, 83, 0.16)");
-                    wGrad.addColorStop(1, isSub ? "rgba(217, 83, 83, 0.10)" : "rgba(217, 83, 83, 0.06)");
+                    const wGrad = ctx.createLinearGradient(cellX, ry, cellX + fillW, ry);
+                    wGrad.addColorStop(0, isSub ? "#D7E1DD" : "#E1E9E6");
+                    wGrad.addColorStop(1, isSub ? "#E6EEEC" : "#EFF4F2");
                     ctx.fillStyle = wGrad;
-                    ctx.fill();
+                    ctx.fillRect(cellX, ry, fillW, h);
                   }
+                  ctx.fillStyle = "#9AA8A1";
+                  ctx.fillRect(cellX, ry + 3, 2.5, h - 6);
                 }
-                ctx.restore();
-              });
+              } else {
+                ctx.fillStyle = isReadyTot ? "#D4EBE0" : (isSub ? "#E5EFEA" : "#F2F6F4");
+                ctx.fillRect(cellX, ry, cellW, h);
+              }
             }
 
-            // Zone 3 (Right): Proportional Target Progress Fill on latest-day column (≥ 90% Target Day)
-            let latestStatus = null;
+            // Zone 3 (Right): Progress bar on latest-day column; gray bar for normal rows, green only on Subtotal ≥ 90% Target Day
+            let latestDayGreen = false;
             if (isRight && dayCols.length > 0 && latestDayDate) {
               const targetVal = (r.key === "slaughter_total")
                 ? Number(meta.cap_daily || 2000)
                 : (r.group === "slaughter" && !isSub ? null : r.target_day);
-              let ratio = 0;
-              if (targetVal !== null && targetVal > 0) {
-                const rawVal = Number(r.days[latestDayDate] || 0);
-                latestStatus = rawVal >= targetVal * 0.9 ? "hit" : "miss";
-                ratio = Math.max(0, Math.min(1, rawVal / targetVal));
-              }
-
               const lastCi = zoneCols.length - 1;
               const cellX = zoneXPos[lastCi];
               const cellW = zoneCols[lastCi].w;
 
-              if (latestStatus === "hit") {
-                ctx.fillStyle = isReadyTot ? "#C7E6D7" : (isSub ? "#CFEADA" : "#DFF2E8");
-                ctx.fillRect(cellX, ry, cellW, h);
-                ctx.fillStyle = V5_THEME.primary;
-                ctx.fillRect(cellX, ry + 3, 2.5, h - 6);
-              } else if (latestStatus === "miss") {
-                ctx.fillStyle = isSub ? "#FBF0F0" : "#FDF7F7";
-                ctx.fillRect(cellX, ry, cellW, h);
-                if (ratio > 0) {
-                  const fillW = Math.max(4, Math.min(cellW, ratio * cellW));
-                  const mGrad = ctx.createLinearGradient(cellX, ry, cellX + fillW, ry);
-                  mGrad.addColorStop(0, isSub ? "#F4C9C9" : "#F8D7D7");
-                  mGrad.addColorStop(1, isSub ? "#F8DCDC" : "#FCEAEA");
-                  ctx.fillStyle = mGrad;
-                  ctx.fillRect(cellX, ry, fillW, h);
+              if (targetVal !== null && targetVal > 0) {
+                const rawVal = Number(r.days[latestDayDate] || 0);
+                const hit = rawVal >= targetVal * 0.9;
+                const ratio = Math.max(0, Math.min(1, rawVal / targetVal));
+                if (isSub && hit) {
+                  latestDayGreen = true;
+                  ctx.fillStyle = isReadyTot ? "#C7E6D7" : "#CFEADA";
+                  ctx.fillRect(cellX, ry, cellW, h);
+                  ctx.fillStyle = V5_THEME.primary;
+                  ctx.fillRect(cellX, ry + 3, 2.5, h - 6);
+                } else {
+                  ctx.fillStyle = isSub ? "#EDF2F0" : "#F5F8F7";
+                  ctx.fillRect(cellX, ry, cellW, h);
+                  if (ratio > 0) {
+                    const fillW = Math.max(4, Math.min(cellW, ratio * cellW));
+                    const mGrad = ctx.createLinearGradient(cellX, ry, cellX + fillW, ry);
+                    mGrad.addColorStop(0, isSub ? "#D7E1DD" : "#E1E9E6");
+                    mGrad.addColorStop(1, isSub ? "#E6EEEC" : "#EFF4F2");
+                    ctx.fillStyle = mGrad;
+                    ctx.fillRect(cellX, ry, fillW, h);
+                  }
+                  ctx.fillStyle = "#9AA8A1";
+                  ctx.fillRect(cellX, ry + 3, 2.5, h - 6);
                 }
-                ctx.fillStyle = "#C94A4A";
-                ctx.fillRect(cellX, ry + 3, 2.5, h - 6);
               } else {
                 ctx.fillStyle = isReadyTot ? "#D4EBE0" : (isSub ? "#E1F0E8" : "#EEF5F1");
                 ctx.fillRect(cellX, ry, cellW, h);
@@ -5594,14 +5604,14 @@
 
               const txt = getCellText(r, c, dec);
               const isLatestCol = Boolean(c.isLatest);
+              const isLatestWkCol = Boolean(latestWkId && c.id === latestWkId);
               const isCurMonthCol = c.id === "cur";
               const isTargetCol = c.id === "twk" || c.id === "tday";
-              const isBold = isSub || isLatestCol || isCurMonthCol || isTargetCol;
-              const wkSt = wkStatuses[c.id];
+              const isBold = isSub || isLatestCol || isLatestWkCol || isCurMonthCol || isTargetCol;
               const color = isLatestCol
-                ? (latestStatus === "miss" ? "#B93838" : V5_THEME.primary)
-                : wkSt
-                  ? (wkSt === "miss" ? "#B33D3D" : "#126845")
+                ? (latestDayGreen ? V5_THEME.primary : V5_THEME.ink)
+                : isLatestWkCol
+                  ? (latestWkGreen ? V5_THEME.primary : V5_THEME.ink)
                   : isCurMonthCol
                     ? V5_THEME.ink
                     : isTargetCol
@@ -5692,7 +5702,7 @@
         ctx.fill();
         ctx.restore();
 
-        // Highlight latest day cell inside Right Grand Card (green = ≥ 90%, soft red = < 90%)
+        // Highlight latest day cell inside Right Grand Card (green = ≥ 90%, neutral dark slate = < 90%)
         if (dayCols.length > 0) {
           const lastCi = rightCols.length - 1;
           const gVal = latestDayDate ? Number(grandRow.days[latestDayDate] || 0) : 0;
@@ -5700,7 +5710,7 @@
           ctx.save();
           v4RoundRectPath(ctx, rightStartX, curCardY, rightW, grandH, 10);
           ctx.clip();
-          ctx.fillStyle = gMiss ? "#B93838" : V5_THEME.primaryDark;
+          ctx.fillStyle = gMiss ? "#3D4C45" : V5_THEME.primaryDark;
           ctx.fillRect(rightX[lastCi], curCardY, rightCols[lastCi].w, grandH);
           ctx.restore();
         }
@@ -5733,15 +5743,15 @@
       ctx.fillText("โซนซ้าย: สะสมรายเดือน  ·  โซนกลาง: สรุปรายสัปดาห์  ·  โซนขวา: โฟกัสรายวัน", contentX + 4, footY);
 
       ctx.textAlign = "right";
-      const leg2 = "< 90% Target";
-      const leg1 = "≥ 90% Target";
-      const legTitle = "ไฮไลท์เทียบเป้า:";
+      const leg2 = "หลอดสัดส่วนเทียบเป้า";
+      const leg1 = "ผลรวม ≥ 90% Target";
+      const legTitle = "WK / วันล่าสุด:";
       let rx = contentX + tableW - 4;
       ctx.fillText(leg2, rx, footY);
       rx -= ctx.measureText(leg2).width + 18;
       v4RoundRectPath(ctx, rx, footY - 6, 12, 12, 3);
-      ctx.fillStyle = "#FCEAEA"; ctx.fill();
-      ctx.strokeStyle = "#E5A3A3"; ctx.lineWidth = 1; ctx.stroke();
+      ctx.fillStyle = "#E4ECE9"; ctx.fill();
+      ctx.strokeStyle = "#B6C5BE"; ctx.lineWidth = 1; ctx.stroke();
       rx -= 12;
       ctx.fillStyle = V5_THEME.inkMuted;
       ctx.fillText(leg1, rx, footY);
@@ -5819,14 +5829,8 @@
       v4DrawKpiStrip(ctx, contentX, contentY + headerH + kpiGapTop, contentW, kpiH, [
         {
           label: `ชำแหละวันล่าสุด (วันที่ ${latest.day} ${latest.month_short || ""})`,
-          value: `${latest.total.toLocaleString("en-US")} ตัว`,
-          sub: `ขาว ${latest.white.toLocaleString("en-US")} · ดำ ${latest.black.toLocaleString("en-US")} · ชีวา ${latest.ufarm.toLocaleString("en-US")}`,
-          accent: V5_THEME.ink,
-        },
-        {
-          label: `% Utilization ล่าสุด (เทียบ CAP ${capVal.toLocaleString("en-US")} ตัว)`,
-          value: `${pctLatest}%`,
-          sub: pctLatest >= 90 ? "อยู่ในเกณฑ์ดี (≥ 90% CAP)" : "ต่ำกว่าเกณฑ์เป้าหมาย 90% CAP",
+          value: `${latest.total.toLocaleString("en-US")} ตัว (${pctLatest}%)`,
+          sub: `ขาว ${latest.white.toLocaleString("en-US")} · ดำ ${latest.black.toLocaleString("en-US")} · ชีวา ${latest.ufarm.toLocaleString("en-US")} (เทียบ CAP ${capVal.toLocaleString("en-US")})`,
           accent: pctLatest >= 90 ? V5_THEME.primary : V5_THEME.accent,
           valueColor: pctLatest >= 90 ? V5_THEME.primary : V5_THEME.accentText,
           highlightBg: pctLatest >= 90 ? V5_THEME.secondary : V5_THEME.accentBg,
@@ -5841,7 +5845,7 @@
       ]);
 
       const plotX = contentX + 68;
-      const plotY = contentY + headerH + kpiGapTop + kpiH + bodyGap + 38;
+      const plotY = contentY + headerH + kpiGapTop + kpiH + bodyGap + 56; // เดิม: + 38
       const plotW = contentW - 136;
       const plotH = H - plotY - 102;
       const baseY = plotY + plotH;
@@ -5869,8 +5873,8 @@
       }
 
       ctx.fillStyle = V5_THEME.inkMuted; ctx.font = `600 12.5px ${V5_FONT}`;
-      ctx.textAlign = "left"; ctx.fillText("จำนวน (ตัว)", plotX, plotY - 26);
-      ctx.textAlign = "right"; ctx.fillText("% Utilization", plotX + plotW, plotY - 26);
+      ctx.textAlign = "left"; ctx.fillText("จำนวน (ตัว)", plotX - 58, plotY - 26); // ขยับไปทางซ้าย (เพิ่ม/ลดเลข 58 ได้)
+      ctx.textAlign = "right"; ctx.fillText("% Utilization", plotX + plotW + 58, plotY - 26); // ขยับไปทางขวา (เพิ่ม/ลดเลข 58 ได้)
 
       const barAreaX = plotX + 104, barAreaW = plotW - 104;
       const step = barAreaW / data.length;
@@ -5914,7 +5918,7 @@
       // % Utilization line
       const pts = data.map((d, i) => ({
         x: barAreaX + (i + 0.5) * step,
-        y: baseY - (d.utilize / maxUtil) * plotH,
+        y: baseY - (d.utilize / maxUtil) * plotH - 22, // เดิม: baseY - (d.utilize / maxUtil) * plotH,
         pct: `${Math.round(d.utilize * 100)}%`,
         isLast: i === data.length - 1,
       }));
@@ -5932,7 +5936,7 @@
         v6DrawCalloutBadge(
           ctx,
           p.x,
-          Math.max(plotY - 10, p.y - 9),
+          p.y - 9, // เดิม: Math.max(plotY - 10, p.y - 9),
           p.pct,
           p.isLast ? V5_THEME.primary : "#FFFFFF",
           p.isLast ? "#FFFFFF" : V5_THEME.ink,
@@ -5972,7 +5976,7 @@
       const latestTot = latest ? latest.bulk + latest.special + latest.ready : 0;
       const avgTot = data.length ? data.reduce((s, d) => s + d.bulk + d.special + d.ready, 0) / data.length : 0;
       const badgeTxt = latest ? `ล่าสุด: วันที่ ${latest.day} ${latest.month_short || ""}` : "";
-      v4DrawHeader(ctx, contentX, contentY, contentW, "ปริมาณการผลิต Chill, Frozen, Marinade (ตัน)", "แยกสัดส่วน Bulk · ตัดแต่งพิเศษ · สินค้าพร้อมปรุง รายวัน", badgeTxt, V5_THEME.primary);
+      v4DrawHeader(ctx, contentX, contentY, contentW, "ปริมาณการผลิต Chill, Frozen, Marinade (ตัน)", "แยกสัดส่วน Bulk · ตัดแต่งพิเศษ · สินค้าพร้อมปรุง รายวัน", badgeTxt, "#1E4E79");
 
       if (!data.length) {
         ctx.fillStyle = V5_THEME.inkMuted; ctx.font = `18px ${V5_FONT}`;
@@ -5989,12 +5993,6 @@
           valueColor: V5_THEME.primary,
           highlightBg: V5_THEME.secondary,
           highlightBorder: V5_THEME.secondaryBorder,
-        },
-        {
-          label: `สัดส่วนหลักวันล่าสุด`,
-          value: `พิเศษ ${Math.round((latest.special / (latestTot || 1)) * 100)}%`,
-          sub: `Bulk ${Math.round((latest.bulk / (latestTot || 1)) * 100)}% · พร้อมปรุง ${Math.round((latest.ready / (latestTot || 1)) * 100)}%`,
-          accent: V5_THEME.ink,
         },
         {
           label: `ค่าเฉลี่ยช่วงที่แสดง (${data.length} วัน)`,
@@ -6037,9 +6035,9 @@
         const cx = barAreaX + (i + 0.5) * step;
         const isLast = i === data.length - 1;
         const segs = [
-          { val: d.bulk, color: isLast ? "#0E6B47" : "#6FB396", fg: "#FFFFFF" },
-          { val: d.special, color: isLast ? "#2D3B35" : "#9AA8A1", fg: "#FFFFFF" },
-          { val: d.ready, color: isLast ? "#C5A059" : "#DFC99B", fg: isLast ? "#FFFFFF" : "#5A4518" },
+          { val: d.bulk, color: isLast ? "#1E4E79" : "#6E9AC0", fg: "#FFFFFF" },
+          { val: d.special, color: isLast ? "#3B82A6" : "#8CBAD1", fg: "#FFFFFF" },
+          { val: d.ready, color: isLast ? "#D49B4B" : "#E6C38E", fg: isLast ? "#FFFFFF" : "#5A4518" },
         ].filter((s) => s.val > 0);
 
         const topY = v6DrawCapsuleStackedBar(ctx, cx, baseY, barW, segs, maxTons, plotH, {
@@ -6075,9 +6073,9 @@
       drawGroupedXAxis(ctx, data, barAreaX, barAreaW, baseY);
 
       v4DrawLegend(ctx, W, H - 36, [
-        { type: "box", color: "#0E6B47", label: "Bulk" },
-        { type: "box", color: "#63736C", label: "ตัดแต่งพิเศษ" },
-        { type: "box", color: "#C5A059", label: "พร้อมปรุง" },
+        { type: "box", color: "#1E4E79", label: "Bulk" },
+        { type: "box", color: "#3B82A6", label: "ตัดแต่งพิเศษ" },
+        { type: "box", color: "#D49B4B", label: "พร้อมปรุง" },
         { type: "dash", color: V5_THEME.avgLine, label: `เฉลี่ย ${data.length} วัน (${Math.round(avgTot).toLocaleString("en-US")} ตัน)` },
       ]);
     }
@@ -6101,7 +6099,7 @@
       const latestTot = latest ? latest.sow + latest.white + latest.ufarm : 0;
       const avgTot = data.length ? data.reduce((s, d) => s + d.sow + d.white + d.ufarm, 0) / data.length : 0;
       const badgeTxt = latest ? `ล่าสุด: วันที่ ${latest.day} ${latest.month_short || ""}` : "";
-      v4DrawHeader(ctx, contentX, contentY, contentW, "ปริมาณวัตถุดิบชิ้นส่วนรับโอนประจำวันแยกสายพันธุ์", "น้ำหนักรับโอนรายวัน (ตัน) แยกแม่พันธุ์ · หมูขาว · หมูชีวา", badgeTxt, V5_THEME.primary);
+      v4DrawHeader(ctx, contentX, contentY, contentW, "ปริมาณวัตถุดิบชิ้นส่วนรับโอนประจำวันแยกสายพันธุ์", "น้ำหนักรับโอนรายวัน (ตัน) แยกแม่พันธุ์ · หมูขาว · หมูชีวา", badgeTxt, "#1E4E79");
 
       if (!data.length) {
         ctx.fillStyle = V5_THEME.inkMuted; ctx.font = `18px ${V5_FONT}`;
@@ -6118,12 +6116,6 @@
           valueColor: V5_THEME.primary,
           highlightBg: V5_THEME.secondary,
           highlightBorder: V5_THEME.secondaryBorder,
-        },
-        {
-          label: `สายพันธุ์หลักวันล่าสุด`,
-          value: latest.sow >= latest.white ? `แม่พันธุ์ ${Math.round((latest.sow / (latestTot || 1)) * 100)}%` : `หมูขาว ${Math.round((latest.white / (latestTot || 1)) * 100)}%`,
-          sub: `หมูชีวา ${latest.ufarm.toFixed(1)} ตัน`,
-          accent: V5_THEME.ink,
         },
         {
           label: `ค่าเฉลี่ยช่วงที่แสดง (${data.length} วัน)`,
@@ -6166,9 +6158,9 @@
         const cx = barAreaX + (i + 0.5) * step;
         const isLast = i === data.length - 1;
         const segs = [
-          { val: d.sow, color: isLast ? "#2D3B35" : "#9AA8A1", fg: "#FFFFFF" },
-          { val: d.white, color: isLast ? "#0E6B47" : "#6FB396", fg: "#FFFFFF" },
-          { val: d.ufarm, color: isLast ? "#C5A059" : "#DFC99B", fg: isLast ? "#FFFFFF" : "#5A4518" },
+          { val: d.sow, color: isLast ? "#5B4B6E" : "#9B8FAD", fg: "#FFFFFF" },
+          { val: d.white, color: isLast ? "#2E7D7B" : "#7DB4B2", fg: "#FFFFFF" },
+          { val: d.ufarm, color: isLast ? "#C97A4B" : "#E2AD8C", fg: isLast ? "#FFFFFF" : "#5E3219" },
         ].filter((s) => s.val > 0);
 
         const topY = v6DrawCapsuleStackedBar(ctx, cx, baseY, barW, segs, maxTons, plotH, {
@@ -6253,12 +6245,6 @@
           valueColor: V5_THEME.primary,
           highlightBg: V5_THEME.secondary,
           highlightBorder: V5_THEME.secondaryBorder,
-        },
-        {
-          label: `ชิ้นส่วนหลักวันล่าสุด`,
-          value: `${topPart[0]} ${topPart[1].toFixed(1)} ตัน`,
-          sub: `คิดเป็น ${Math.round((topPart[1] / (latest.total || 1)) * 100)}% ของยอดรับโอนวันนี้`,
-          accent: V5_THEME.ink,
         },
         {
           label: `ค่าเฉลี่ยช่วงที่แสดง (${data.length} วัน)`,
@@ -6678,18 +6664,6 @@
             ctx.fillStyle = st.fg;
             ctx.fill();
             ctx.restore();
-
-            // Gold ★ TOP badge for #1 item in this factory
-            if (Math.abs(gVal - facMaxGrand) < 1e-6 && fc.items.length > 1) {
-              v4RoundRectPath(ctx, barX + 6, ry + (rowH - 16) / 2, 36, 16, 8);
-              ctx.fillStyle = V5_THEME.accent;
-              ctx.fill();
-              ctx.fillStyle = "#FFFFFF";
-              ctx.font = `700 9.5px ${V5_FONT}`;
-              ctx.textAlign = "center";
-              ctx.textBaseline = "middle";
-              ctx.fillText("★ TOP", barX + 24, ry + rowH / 2 + 0.5);
-            }
 
             // Perfectly vertically centered Value + % Share
             const pct = facSum > 0 ? Math.round((gVal / facSum) * 100) : 0;
